@@ -1,0 +1,6 @@
+apiVersion: v2
+name: hello-api
+description: A small Python HTTP service with probes, autoscaling, metrics and graceful shutdown
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
