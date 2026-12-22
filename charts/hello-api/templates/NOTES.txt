@@ -1,0 +1,6 @@
+hello-api {{ .Values.image.tag | default .Chart.AppVersion }} is deployed as {{ include "hello-api.fullname" . }}.
+
+Try it:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "hello-api.fullname" . }} 8080:{{ .Values.service.port }}
+  curl "http://127.0.0.1:8080/api/hello?name=you"
+  curl http://127.0.0.1:8080/metrics
