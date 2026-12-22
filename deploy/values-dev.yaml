@@ -1,0 +1,8 @@
+replicaCount: 1
+
+config:
+  GREETING: Hello from dev
+  DRAIN_SECONDS: "2"
+
+podDisruptionBudget:
+  enabled: false
