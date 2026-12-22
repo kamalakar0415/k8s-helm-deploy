@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: hello-api:ci
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest ruff
+      - run: ruff check .
+      - run: pytest -q
+
+  helm-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Lint chart with each values file
+        run: |
+          helm lint charts/hello-api
+          helm lint charts/hello-api -f deploy/values-dev.yaml
+          helm lint charts/hello-api -f deploy/values-prod.yaml
+      - name: Render prod manifests
+        run: helm template hello-api charts/hello-api -f deploy/values-prod.yaml
+
+  deploy-to-kind:
+    needs: [test, helm-lint]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build --build-arg APP_VERSION=${GITHUB_SHA::7} -t "$IMAGE" .
+
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: ci
+
+      - name: Load image into kind
+        run: kind load docker-image "$IMAGE" --name ci
+
+      - uses: azure/setup-helm@v4
+
+      - name: Install chart
+        run: |
+          helm upgrade --install hello-api charts/hello-api \
+            -f deploy/values-dev.yaml \
+            --set image.repository=hello-api \
+            --set image.tag=ci \
+            --set image.pullPolicy=Never \
+            --wait --timeout 3m
+
+      - name: Smoke test
+        run: |
+          kubectl get pods -o wide
+          kubectl port-forward svc/hello-api 8080:80 &
+          sleep 3
+          body=$(curl -fsS "http://127.0.0.1:8080/api/hello?name=ci")
+          echo "$body"
+          [[ "$body" == *"Hello from dev, ci!"* ]]
+          metrics=$(curl -fsS http://127.0.0.1:8080/metrics)
+          [[ "$metrics" == *"http_requests_total"* ]]
+
+      - name: Rolling update keeps the service up
+        run: |
+          helm upgrade hello-api charts/hello-api \
+            -f deploy/values-dev.yaml \
+            --set image.repository=hello-api --set image.tag=ci --set image.pullPolicy=Never \
+            --set config.GREETING="Hello again" \
+            --wait --timeout 3m
+          kubectl rollout status deploy/hello-api --timeout=2m
+
+      - name: Debug on failure
+        if: failure()
+        run: |
+          kubectl get all
+          kubectl describe pods
+          kubectl logs -l app.kubernetes.io/name=hello-api --tail=50
