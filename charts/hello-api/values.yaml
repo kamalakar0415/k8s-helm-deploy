@@ -1,0 +1,58 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/kamalakar0415/hello-api
+  tag: ""            # defaults to the chart appVersion
+  pullPolicy: IfNotPresent
+
+# Non-secret settings go into a ConfigMap.
+config:
+  GREETING: Hello
+  DRAIN_SECONDS: "5"
+
+# Secrets are never put in values files. Point at a Secret that already
+# exists in the cluster (created by External Secrets, Sealed Secrets, or kubectl).
+existingSecret: ""
+
+service:
+  type: ClusterIP
+  port: 80
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 128Mi
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Lets Prometheus discover the pods through annotations.
+metrics:
+  scrape: true
+
+terminationGracePeriodSeconds: 20
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
